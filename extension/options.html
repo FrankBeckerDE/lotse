@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <title>Lotse – Einstellungen</title>
+  <link rel="stylesheet" href="panel.css">
+  <style>
+    body { overflow: auto; display: block; }
+    .wrap { max-width: 620px; margin: 32px auto; padding: 0 20px 40px; }
+    h1 { display: flex; align-items: center; gap: 10px; font-size: 22px; margin: 0 0 24px; }
+    h1 img { width: 32px; height: 32px; border-radius: 8px; }
+    section { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px; margin-bottom: 18px; }
+    h2 { font-size: 15px; margin: 0 0 4px; }
+    .sub { color: var(--muted); font-size: 13px; margin: 0 0 14px; line-height: 1.45; }
+    label { display: block; font-weight: 600; font-size: 13px; margin: 12px 0 5px; }
+    input[type=text], input[type=password], input[type=number], select {
+      width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); font: inherit;
+    }
+    .row { display: flex; gap: 10px; align-items: center; }
+    .row > * { flex: 1; }
+    .check { display: flex; gap: 8px; align-items: center; font-weight: 600; margin-top: 4px; }
+    .btn { border: 1px solid var(--line); background: var(--panel); border-radius: 8px; padding: 7px 14px; }
+    .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+    .status { font-size: 13px; color: var(--muted); margin-top: 10px; }
+    .status.ok { color: var(--ok); } .status.bad { color: var(--error); }
+    code { background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 1px 5px; font-size: 12.5px; }
+    .bar { display: flex; gap: 10px; align-items: center; }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <h1><img src="icons/icon-96.png" alt="">Lotse – Einstellungen</h1>
+
+  <section>
+    <h2>Claude-API</h2>
+    <p class="sub">Lotse nutzt deinen eigenen API-Schlüssel aus der Claude Console (console.anthropic.com). Die Kosten richten sich nach Nutzung und kommen zum Claude-Abo dazu. Der Schlüssel bleibt nur in Safari auf diesem Mac.</p>
+    <label for="apiKey">API-Schlüssel</label>
+    <input id="apiKey" type="password" autocomplete="off" placeholder="sk-ant-…">
+    <div class="row">
+      <div>
+        <label for="model">Modell</label>
+        <input id="model" type="text" list="models">
+        <datalist id="models">
+          <option value="claude-sonnet-5-5">
+          <option value="claude-opus-5-5">
+          <option value="claude-haiku-5-5">
+        </datalist>
+      </div>
+      <div>
+        <label for="maxTokens">Max. Antwortlänge (Tokens)</label>
+        <input id="maxTokens" type="number" min="256" max="32000" step="256">
+      </div>
+    </div>
+    <div class="bar" style="margin-top:14px">
+      <button class="btn" id="testKey">Schlüssel testen</button>
+      <span class="status" id="keyStatus"></span>
+    </div>
+  </section>
+
+  <section>
+    <h2>Panel</h2>
+    <label for="panelMode">Darstellung</label>
+    <select id="panelMode">
+      <option value="overlay">Einblendung rechts auf der Seite</option>
+      <option value="window">Eigenes kleines Fenster</option>
+    </select>
+    <p class="sub" style="margin-top:8px">Auf Seiten, auf denen Lotse nichts einblenden darf (z. B. die Startseite), öffnet sich automatisch das Fenster.</p>
+  </section>
+
+  <section>
+    <h2>Brücke für Claude Code</h2>
+    <p class="sub">Damit kann Claude Code (im Terminal) diesen Safari steuern, z. B. um deine Web-Apps zu testen. Dazu muss der Lotse-MCP-Server in Claude Code eingerichtet sein (siehe Anleitung). Achtung: Claude Code arbeitet dann in deinem echten Safari mit deinen Anmeldungen.</p>
+    <label class="check"><input type="checkbox" id="bridgeEnabled"> Brücke aktivieren</label>
+    <div class="row">
+      <div>
+        <label for="bridgeToken">Token</label>
+        <input id="bridgeToken" type="password" autocomplete="off" placeholder="Ausgabe von: node bridge/server.js --token">
+      </div>
+      <div style="flex:0 0 110px">
+        <label for="bridgePort">Port</label>
+        <input id="bridgePort" type="number" min="1024" max="65535">
+      </div>
+    </div>
+    <div class="status" id="bridgeStatus">Status: –</div>
+  </section>
+
+  <div class="bar">
+    <button class="btn primary" id="save">Speichern</button>
+    <span class="status" id="saveStatus"></span>
+  </div>
+</div>
+<script src="options.js"></script>
+</body>
+</html>

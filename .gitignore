@@ -1,0 +1,4 @@
+node_modules/
+xcode/
+build/
+.DS_Store

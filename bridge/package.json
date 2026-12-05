@@ -1,0 +1,14 @@
+{
+  "name": "lotse-bridge",
+  "version": "1.0.1",
+  "description": "MCP-Server, über den Claude Code Safari mit der Lotse-Erweiterung steuert",
+  "main": "server.js",
+  "bin": { "lotse-bridge": "server.js" },
+  "private": true,
+  "license": "MIT",
+  "engines": { "node": ">=18" },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.12.0",
+    "ws": "^8.18.0"
+  }
+}
