@@ -17,7 +17,7 @@ const assert = (c, m) => { if (!c) { console.error('FEHLER:', m); process.exit(1
   const client = new Client({ name: 'test', version: '1' });
   await client.connect(new StdioClientTransport({ command: 'node', args: [server], env }));
   const { tools } = await client.listTools();
-  assert(tools.length === 13 && !tools.find(t => t.name === 'request_confirmation'), `13 Werkzeuge, ohne request_confirmation (${tools.map(t=>t.name).join(',')})`);
+  assert(tools.length === 18 && !tools.find(t => t.name === 'request_confirmation'), `18 Werkzeuge, ohne request_confirmation (${tools.map(t=>t.name).join(',')})`);
 
   let r = await client.callTool({ name: 'tabs_list', arguments: {} });
   assert(r.isError && /nicht verbunden/.test(r.content[0].text), 'Fehlermeldung ohne Safari');

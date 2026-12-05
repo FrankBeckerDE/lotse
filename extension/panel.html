@@ -43,8 +43,17 @@
   </main>
 
   <div id="usage" class="usage" hidden></div>
+  <div id="slash" class="slash" role="listbox" hidden></div>
+  <div id="attachments" class="attachments" hidden></div>
   <footer>
-    <textarea id="input" rows="1" placeholder="Frag etwas zu dieser Seite …"></textarea>
+    <button id="btn-attach" class="icon" title="Bild anhängen (auch per Einfügen oder Hineinziehen)" aria-label="Bild anhängen">
+      <svg viewBox="0 0 24 24"><path d="M21 12.5l-8.6 8.6a5 5 0 0 1-7.1-7.1l8.6-8.6a3.3 3.3 0 0 1 4.7 4.7l-8.6 8.6a1.7 1.7 0 0 1-2.4-2.4l7.9-7.9"/></svg>
+    </button>
+    <button id="btn-snap" class="icon" title="Bildschirmfoto der Seite anhängen" aria-label="Bildschirmfoto anhängen">
+      <svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="14" rx="2"/><circle cx="12" cy="13" r="3.5"/><path d="M8 6l1.5-2h5L16 6"/></svg>
+    </button>
+    <input id="file" type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden>
+    <textarea id="input" rows="1" placeholder="Frag etwas … (/ für Kurzbefehle)"></textarea>
     <button id="send" class="send" title="Senden (Enter)" aria-label="Senden">
       <svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
     </button>

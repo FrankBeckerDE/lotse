@@ -25,6 +25,10 @@
     .status.ok { color: var(--ok); } .status.bad { color: var(--error); }
     code { background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 1px 5px; font-size: 12.5px; }
     .bar { display: flex; gap: 10px; align-items: center; }
+    .sc { display: grid; grid-template-columns: 150px 1fr 32px; gap: 8px; align-items: start; margin-bottom: 8px; }
+    .sc input, .sc textarea { width: 100%; padding: 7px 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); font: inherit; }
+    .sc textarea { resize: vertical; min-height: 36px; }
+    .sc button { height: 34px; border: 1px solid var(--line); background: var(--panel); border-radius: 8px; }
   </style>
 </head>
 <body>
@@ -65,6 +69,13 @@
       <option value="window">Eigenes kleines Fenster</option>
     </select>
     <p class="sub" style="margin-top:8px">Auf Seiten, auf denen Lotse nichts einblenden darf (z. B. die Startseite), öffnet sich automatisch das Fenster.</p>
+  </section>
+
+  <section>
+    <h2>Kurzbefehle</h2>
+    <p class="sub">Tipp im Panel <code>/</code> und wähl einen Kurzbefehl aus, oder schreib z. B. <code>/übersetzen</code> direkt und drück Enter. Text hinter dem Kurzbefehl wird angehängt.</p>
+    <div id="shortcutList"></div>
+    <button class="btn" id="addShortcut" style="margin-top:10px">Kurzbefehl hinzufügen</button>
   </section>
 
   <section>

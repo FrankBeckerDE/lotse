@@ -46,6 +46,12 @@ function render(item) {
   const div = document.createElement('div');
   div.className = 'msg ' + item.role;
   if (item.role === 'assistant') div.innerHTML = markdown(item.text);
+  else if (item.role === 'user' && item.thumbs && item.thumbs.length) {
+    const imgs = document.createElement('div'); imgs.className = 'imgs';
+    for (const t of item.thumbs) { const im = document.createElement('img'); im.src = t; im.alt = 'Bild'; imgs.appendChild(im); }
+    const tx = document.createElement('div'); tx.textContent = item.text;
+    div.append(imgs, tx);
+  }
   else if (item.role === 'confirm') {
     div.dataset.id = item.id;
     const q = document.createElement('div'); q.className = 'q'; q.textContent = item.text;
@@ -81,7 +87,7 @@ function setMode(m) {
   $('mode-chat').classList.toggle('active', m === 'chat');
   $('mode-agent').classList.toggle('active', m === 'agent');
   $('agent-hint').hidden = m !== 'agent';
-  input.placeholder = m === 'agent' ? 'Was soll Lotse auf der Seite erledigen?' : 'Frag etwas zu dieser Seite …';
+  input.placeholder = m === 'agent' ? 'Was soll Lotse erledigen? (/ für Kurzbefehle)' : 'Frag etwas … (/ für Kurzbefehle)';
 }
 function resetLog(items) {
   logEl.querySelectorAll('.msg').forEach(e => e.remove());
@@ -122,6 +128,7 @@ function connect() {
       case 'usage': showUsage(msg.usage); break;
       case 'append': render(msg.item); break;
       case 'running': setRunning(msg.running); break;
+      case 'attachment': addImageBase64(msg.media_type, msg.data); break;
       case 'confirm-done': {
         const el = logEl.querySelector(`.msg.confirm[data-id="${msg.id}"]`);
         if (el) el.classList.add('done');
@@ -134,15 +141,143 @@ function connect() {
 
 function send(text) {
   text = (text ?? input.value).trim();
-  if (!text || running) return;
-  port.postMessage({ type: 'send', text });
+  if ((!text && !attachments.length) || running) return;
+  if (!text) text = 'Was siehst du auf dem Bild?';
+  port.postMessage({ type: 'send', text, images: attachments.map(a => ({ media_type: a.media_type, data: a.data, thumb: a.thumb })) });
   input.value = ''; autosize();
+  attachments = []; renderAttachments(); hideSlash();
 }
+
+// ---------- Bilder anhängen ----------
+let attachments = [];
+const MAX_IMAGES = 5, MAX_EDGE = 1568;
+function renderAttachments() {
+  const box = $('attachments');
+  box.innerHTML = '';
+  box.hidden = !attachments.length;
+  attachments.forEach((a, i) => {
+    const w = document.createElement('div'); w.className = 'att';
+    const im = document.createElement('img'); im.src = a.thumb; im.alt = 'Anhang';
+    const rm = document.createElement('button'); rm.className = 'rm'; rm.textContent = '×'; rm.title = 'Entfernen';
+    rm.onclick = () => { attachments.splice(i, 1); renderAttachments(); };
+    w.append(im, rm); box.appendChild(w);
+  });
+}
+function scaleTo(img, maxEdge, type, quality) {
+  const f = Math.min(1, maxEdge / Math.max(img.width, img.height));
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(img.width * f)); c.height = Math.max(1, Math.round(img.height * f));
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  return c.toDataURL(type, quality);
+}
+async function addImageBlob(blob) {
+  if (!blob || !/^image\//.test(blob.type)) return;
+  if (attachments.length >= MAX_IMAGES) { flash(`Höchstens ${MAX_IMAGES} Bilder pro Nachricht.`); return; }
+  try {
+    const img = await createImageBitmap(blob);
+    const full = scaleTo(img, MAX_EDGE, 'image/jpeg', 0.85);
+    attachments.push({ media_type: 'image/jpeg', data: full.split(',')[1], thumb: scaleTo(img, 160, 'image/jpeg', 0.7) });
+    renderAttachments();
+  } catch (_) { flash('Dieses Bild kann ich nicht lesen.'); }
+}
+function addImageBase64(media_type, data) {
+  const img = new Image();
+  img.onload = () => {
+    if (attachments.length >= MAX_IMAGES) return;
+    attachments.push({ media_type, data, thumb: scaleTo(img, 160, 'image/jpeg', 0.7) });
+    renderAttachments();
+  };
+  img.src = `data:${media_type};base64,${data}`;
+}
+function flash(text) { render({ role: 'info', text }); }
+$('btn-attach').onclick = () => $('file').click();
+$('file').onchange = async (e) => { for (const f of e.target.files) await addImageBlob(f); e.target.value = ''; input.focus(); };
+$('btn-snap').onclick = () => { if (!running) port.postMessage({ type: 'snap' }); };
+input.addEventListener('paste', async (e) => {
+  const items = Array.from((e.clipboardData && e.clipboardData.items) || []).filter(i => i.kind === 'file' && /^image\//.test(i.type));
+  if (!items.length) return;
+  e.preventDefault();
+  for (const it of items) await addImageBlob(it.getAsFile());
+});
+let dragDepth = 0;
+document.addEventListener('dragenter', (e) => { if (e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files')) { dragDepth++; document.body.classList.add('dragging'); e.preventDefault(); } });
+document.addEventListener('dragleave', () => { if (--dragDepth <= 0) { dragDepth = 0; document.body.classList.remove('dragging'); } });
+document.addEventListener('dragover', (e) => e.preventDefault());
+document.addEventListener('drop', async (e) => {
+  e.preventDefault(); dragDepth = 0; document.body.classList.remove('dragging');
+  for (const f of (e.dataTransfer && e.dataTransfer.files) || []) await addImageBlob(f);
+});
+
+// ---------- Kurzbefehle mit „/“ ----------
+const DEFAULT_SHORTCUTS = [
+  { name: 'zusammenfassen', prompt: 'Fasse diese Seite in 5 Stichpunkten zusammen.' },
+  { name: 'übersetzen', prompt: 'Übersetze den Hauptinhalt dieser Seite ins Deutsche.' },
+  { name: 'erklären', prompt: 'Erkläre mir den Inhalt dieser Seite einfach und verständlich.' }
+];
+let shortcuts = DEFAULT_SHORTCUTS, slashSel = 0, slashItems = [];
+async function loadShortcuts() {
+  const r = await api.storage.local.get('shortcuts');
+  shortcuts = Array.isArray(r.shortcuts) ? r.shortcuts : DEFAULT_SHORTCUTS;
+}
+function hideSlash() { $('slash').hidden = true; slashItems = []; }
+function updateSlash() {
+  const m = input.value.match(/^\/(\S*)$/);
+  if (!m) { hideSlash(); return; }
+  const q = m[1].toLowerCase();
+  slashItems = shortcuts.filter(s => s.name.toLowerCase().includes(q));
+  slashSel = Math.min(slashSel, Math.max(0, slashItems.length - 1));
+  const box = $('slash');
+  box.innerHTML = '';
+  if (!slashItems.length) {
+    const n = document.createElement('div'); n.className = 'none';
+    n.textContent = shortcuts.length ? 'Kein passender Kurzbefehl.' : 'Noch keine Kurzbefehle. Anlegen in den Einstellungen.';
+    box.appendChild(n);
+  }
+  slashItems.forEach((s, i) => {
+    const it = document.createElement('div'); it.className = 'item' + (i === slashSel ? ' sel' : ''); it.setAttribute('role', 'option');
+    const b = document.createElement('b'); b.textContent = '/' + s.name;
+    const sp = document.createElement('span'); sp.textContent = s.prompt;
+    it.append(b, sp);
+    it.onmousedown = (e) => { e.preventDefault(); useShortcut(s); };
+    box.appendChild(it);
+  });
+  box.hidden = false;
+}
+function useShortcut(s) {
+  hideSlash();
+  input.value = s.prompt; autosize();
+  input.focus();
+  input.setSelectionRange(input.value.length, input.value.length);
+}
+// „/name Zusatztext“ direkt absenden: der Kurzbefehl wird ersetzt
+function expandShortcut(text) {
+  const m = text.match(/^\/(\S+)(?:\s+([\s\S]*))?$/);
+  if (!m) return text;
+  const s = shortcuts.find(x => x.name.toLowerCase() === m[1].toLowerCase());
+  if (!s) return text;
+  return m[2] ? `${s.prompt}\n\n${m[2]}` : s.prompt;
+}
+input.addEventListener('keydown', (e) => {
+  if ($('slash').hidden || !slashItems.length) return;
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault(); e.stopImmediatePropagation();
+    slashSel = (slashSel + (e.key === 'ArrowDown' ? 1 : -1) + slashItems.length) % slashItems.length;
+    updateSlash();
+  } else if (e.key === 'Enter' || e.key === 'Tab') {
+    e.preventDefault(); e.stopImmediatePropagation();
+    useShortcut(slashItems[slashSel]);
+  } else if (e.key === 'Escape') { e.stopImmediatePropagation(); hideSlash(); }
+}, true);
+input.addEventListener('input', () => { slashSel = 0; updateSlash(); });
+input.addEventListener('blur', () => setTimeout(hideSlash, 150));
+api.storage.onChanged.addListener((ch) => { if (ch.shortcuts) loadShortcuts(); });
+loadShortcuts();
+
 function autosize() { input.style.height = 'auto'; input.style.height = Math.min(input.scrollHeight, 160) + 'px'; }
 
-sendBtn.onclick = () => running ? port.postMessage({ type: 'stop' }) : send();
+sendBtn.onclick = () => running ? port.postMessage({ type: 'stop' }) : send(expandShortcut(input.value.trim()));
 input.addEventListener('keydown', (e) => {
-  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); }
+  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(expandShortcut(input.value.trim())); }
   if (e.key === 'Escape' && running) port.postMessage({ type: 'stop' });
 });
 input.addEventListener('input', autosize);

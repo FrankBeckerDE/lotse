@@ -63,7 +63,7 @@ const L = ctx.__lotse;
   await new Promise(r => setTimeout(r, 100));
   const req = requests[0];
   assert(req.model === 'claude-sonnet-5-5', 'Standardmodell');
-  assert(req.tools.every(t => ['get_page_text','read_page','screenshot','scroll','wait','tabs_list'].includes(t.name)), 'Chat-Modus nur Lese-Werkzeuge');
+  assert(req.tools.every(t => ['get_page_text','read_page','find','screenshot','zoom','scroll','wait','tabs_list'].includes(t.name)), 'Chat-Modus nur Lese-Werkzeuge');
   assert(JSON.stringify(req.messages[0]).includes('aktuelle_seite'), 'Seitentext mitgeschickt');
   assert(posted.some(m => m.type === 'append' && m.item.role === 'assistant' && m.item.text.includes('Zusammenfassung')), 'Antwort im Panel');
 
@@ -133,6 +133,28 @@ const L = ctx.__lotse;
   const imgs = ms => JSON.stringify(ms).split('"type":"image"').length - 1;
   assert(imgs(L.prepareMessages(mk(5))) === 5, 'bis 6 Bilder bleibt alles (Cache bleibt gültig)');
   assert(imgs(L.prepareMessages(mk(8))) === 2, 'ab 7 Bildern auf die letzten 2 gekürzt');
+
+  // 7) Bilder im Chat: werden als image-Block mitgeschickt, ungültige verworfen
+  script = [{ content: [{ type: 'text', text: 'Ein Diagramm.' }], stop_reason: 'end_turn' }];
+  posted.length = 0;
+  send({ type: 'send', text: 'Was ist das?', images: [
+    { media_type: 'image/jpeg', data: 'QUJD', thumb: 'data:image/jpeg;base64,QQ==' },
+    { media_type: 'text/html', data: 'PGI+' },
+    { media_type: 'image/png', data: '<script>' }
+  ] });
+  await new Promise(r => setTimeout(r, 100));
+  const um = requests[requests.length - 1].messages.filter(m => m.role === 'user').pop();
+  const ib = um.content.filter(b => b.type === 'image');
+  assert(ib.length === 1 && ib[0].source.data === 'QUJD', 'gültiges Bild mitgeschickt, ungültige verworfen');
+  assert(um.content[um.content.length - 1].type === 'text' || um.content[um.content.length - 1].cache_control, 'Text nach dem Bild');
+  assert(posted.some(m => m.type === 'append' && m.item.role === 'user' && m.item.thumbs.length === 1), 'Vorschaubild im Verlauf');
+
+  // 8) Neue Werkzeuge im Agent-Modus, find/zoom auch im Chat-Modus
+  const agentTools = L.toolsFor('agent').map(t => t.name);
+  for (const n of ['find', 'zoom', 'hover', 'drag', 'form_input']) assert(agentTools.includes(n), 'Agent hat ' + n);
+  const chatTools = L.toolsFor('chat').map(t => t.name);
+  assert(chatTools.includes('find') && chatTools.includes('zoom') && !chatTools.includes('form_input') && !chatTools.includes('drag'), 'Chat-Modus: find und zoom ja, form_input und drag nein');
+
   console.log('Alle Hintergrund-Tests bestanden.');
   process.exit(0);
 })().catch(e => { console.error(e); process.exit(1); });

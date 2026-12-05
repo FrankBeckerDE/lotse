@@ -3,7 +3,7 @@
 Antworte Frank auf Deutsch. Jede Antwort beginnt mit einer Datumszeile, z. B. „**Samstag, 05.12.2026 · 12:53 Uhr**“.
 
 ## Was Lotse ist
-Eine eigene Safari-Erweiterung für den Mac (wie Claude in Chrome), Version 1.0.1:
+Eine eigene Safari-Erweiterung für den Mac (wie Claude in Chrome), Version 1.1.0:
 1. **Chat** zur aktuellen Seite,
 2. **Agent**, der Webseiten bedient,
 3. **Brücke für Claude Code / die Claude-Desktop-App**: ein lokaler MCP-Server, über den Claude Safari steuert.

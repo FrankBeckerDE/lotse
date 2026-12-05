@@ -3,7 +3,7 @@
 Eine eigene Safari-Erweiterung für den Mac mit drei Funktionen:
 
 1. **Chat:** Lotse liest die aktuelle Seite, fasst sie zusammen und beantwortet Fragen dazu.
-2. **Agent:** Lotse bedient Webseiten für dich: klicken, tippen, scrollen, Seiten öffnen, mehrere Tabs. Bevor etwas abgeschickt, gekauft oder gelöscht wird, fragt Lotse nach.
+2. **Agent:** Lotse bedient Webseiten für dich: klicken (auch Doppel-, Rechts- und Mittelklick), tippen, Formulare ausfüllen (Auswahllisten, Kästchen, Datum, Schieberegler), mit der Maus überfahren, ziehen, scrollen, Seiten öffnen, mehrere Tabs. Elemente findet Lotse auch per Beschreibung („Suchfeld“, „Warenkorb-Button“), und kleine Schrift kann es per Zoom genauer ansehen. Bevor etwas abgeschickt, gekauft, gelöscht oder einer Bedingung zugestimmt wird, fragt Lotse nach.
 3. **Brücke für Claude Code:** Claude Code im Terminal steuert Safari, z. B. um deine eigenen Web-Apps zu testen.
 
 Lotse ist kein Produkt von Anthropic. Es nutzt deinen eigenen API-Schlüssel aus der Claude Console.
@@ -38,7 +38,12 @@ Ein Klick aufs Zahnrad im Panel öffnet die Einstellungen:
 - **Modell:** Standard ist `claude-sonnet-5-5`. `claude-haiku-5-5` ist günstiger und schneller, `claude-opus-5-5` gründlicher.
 - **Darstellung:** Einblendung rechts auf der Seite oder eigenes Fenster.
 
-## 3. Brücke für Claude Code
+## 3. Kurzbefehle und Bilder
+
+- **Kurzbefehle:** Tipp im Panel `/`, dann erscheint eine Liste deiner Kurzbefehle. Mit ↑/↓ und Enter auswählen, oder direkt `/übersetzen` plus Enter. Text hinter dem Kurzbefehl wird angehängt, z. B. `/zusammenfassen nur den zweiten Abschnitt`. Eigene Kurzbefehle legst du in den Einstellungen an.
+- **Bilder:** Mit der Büroklammer ein Bild auswählen, mit ⌘V einfügen oder ins Panel ziehen. Die Kamera hängt ein Bildschirmfoto der aktuellen Seite an. Bis zu 5 Bilder pro Nachricht.
+
+## 4. Brücke für Claude Code
 
 ```bash
 cd lotse/bridge
@@ -108,7 +113,8 @@ Mit Claude Max (5x oder 20x) laufen diese Kosten über das monatliche API-Guthab
 
 ## Grenzen
 
-- Klicks und Tastendrücke sind simuliert (JavaScript-Ereignisse). Die meisten Seiten reagieren normal darauf. Manche Funktionen verlangen aber echte Eingaben, z. B. Datei-Uploads, Zwischenablage oder Vollbild.
+- Klicks, Ziehen und Tastendrücke sind simuliert (JavaScript-Ereignisse). Die meisten Seiten reagieren normal darauf. Manche Funktionen verlangen aber echte Eingaben, z. B. Datei-Uploads, Zwischenablage oder Vollbild. Ein Rechtsklick öffnet nur Menüs der Seite, nicht das Kontextmenü von Safari.
+- Aufgezeichnete Abläufe und geplante Aufgaben wie in Claude in Chrome gibt es noch nicht.
 - Safari-Systemseiten (Startseite, Einstellungen) kann Lotse nicht lesen oder bedienen.
 - Konsole und Netzwerkanfragen kann Lotse in Safari nicht mitlesen. Safari bietet Erweiterungen dafür keine Schnittstelle.
 - Funktioniert nur auf dem Mac, nicht auf iPhone oder iPad.

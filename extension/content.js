@@ -9,6 +9,8 @@
   const MAX_OUT = 40000;
   const RISKY = /(kaufen|kauf |bestell|bezahl|zahlungspflichtig|zahlen|überweis|abschließen|buy|purchase|order|checkout|pay\b|absenden|abschicken|verschicken|senden|send\b|submit|\bposten\b|\bpost\b|veröffentlich|publish|lösch|delete|remove|entfern|kündig|cancel|bestätig|confirm|transfer|unsubscribe|abmelden)/i;
 
+  const CONSENT = /(agb|nutzungsbedingungen|geschäftsbedingungen|datenschutz|einwillig|zustimm|akzeptier|terms|accept|consent|agree|widerruf|kostenpflichtig|abonn|subscribe)/i;
+
   // ---------- Referenzen ----------
   let refCounter = 0;
   const refToEl = new Map();
@@ -204,11 +206,8 @@
   function targetFrom(args) {
     if (args.ref) return getEl(args.ref);
     if (typeof args.x === 'number' && typeof args.y === 'number') {
-      const panel = document.getElementById(PANEL_ID);
-      if (panel) panel.style.setProperty('pointer-events', 'none', 'important');
-      const el = document.elementFromPoint(args.x, args.y);
-      if (panel) panel.style.removeProperty('pointer-events');
-      if (!el || isOurs(el)) throw new Error(`An (${args.x}, ${args.y}) liegt kein Seitenelement.`);
+      const el = deepElementFromPoint(args.x, args.y);
+      if (!el) throw new Error(`An (${args.x}, ${args.y}) liegt kein Seitenelement.`);
       return el;
     }
     throw new Error('Bitte ref oder x und y angeben.');
@@ -219,19 +218,156 @@
   function pointer(el, type, x, y) {
     try { el.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, composed: true, clientX: x, clientY: y, pointerType: 'mouse', isPrimary: true })); } catch (_) { /* älteres Safari */ }
   }
+  function parseMods(m) {
+    const p = String(m || '').toLowerCase().split(/[+\s]+/).filter(Boolean);
+    return {
+      shiftKey: p.includes('shift'),
+      ctrlKey: p.includes('ctrl') || p.includes('control'),
+      altKey: p.includes('alt') || p.includes('option'),
+      metaKey: p.includes('cmd') || p.includes('meta') || p.includes('command')
+    };
+  }
+  function pointAt(el, args) {
+    if (args.ref) {
+      const r0 = el.getBoundingClientRect();
+      if (r0.bottom < 0 || r0.top > innerHeight || r0.right < 0 || r0.left > innerWidth) el.scrollIntoView({ block: 'center', inline: 'center' });
+    }
+    const r = el.getBoundingClientRect();
+    return {
+      x: typeof args.x === 'number' && !args.ref ? args.x : r.left + r.width / 2,
+      y: typeof args.y === 'number' && !args.ref ? args.y : r.top + r.height / 2
+    };
+  }
+  function mouseEv(el, type, x, y, opts = {}) {
+    return el.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, composed: true, view: window, clientX: x, clientY: y, button: 0, ...opts }));
+  }
   function click(args) {
     const el = targetFrom(args);
-    if (args.ref) el.scrollIntoView({ block: 'center', inline: 'center' });
-    const r = el.getBoundingClientRect();
-    const x = typeof args.x === 'number' ? args.x : r.left + r.width / 2;
-    const y = typeof args.y === 'number' ? args.y : r.top + r.height / 2;
+    const { x, y } = pointAt(el, args);
     const label = describe(el);
-    pointer(el, 'pointerover', x, y); mouse(el, 'mouseover', x, y);
-    pointer(el, 'pointerdown', x, y); mouse(el, 'mousedown', x, y);
-    if (typeof el.focus === 'function') el.focus({ preventScroll: true });
-    pointer(el, 'pointerup', x, y); mouse(el, 'mouseup', x, y);
-    if (typeof el.click === 'function') el.click(); else mouse(el, 'click', x, y);
-    return `Geklickt: ${label}`;
+    const mods = parseMods(args.modifiers);
+    const button = args.button === 'right' ? 2 : args.button === 'middle' ? 1 : 0;
+    const clicks = Math.min(3, Math.max(1, Number(args.clicks) || 1));
+    const buttons = button === 2 ? 2 : button === 1 ? 4 : 1;
+    pointer(el, 'pointerover', x, y); mouseEv(el, 'mouseover', x, y, mods);
+    pointer(el, 'pointermove', x, y); mouseEv(el, 'mousemove', x, y, mods);
+    if (button === 2) {
+      pointer(el, 'pointerdown', x, y); mouseEv(el, 'mousedown', x, y, { ...mods, button, buttons });
+      pointer(el, 'pointerup', x, y); mouseEv(el, 'mouseup', x, y, { ...mods, button });
+      mouseEv(el, 'contextmenu', x, y, { ...mods, button });
+      return `Rechtsklick auf ${label}. (Das eingebaute Safari-Kontextmenü kann Lotse nicht öffnen, nur Menüs der Seite.)`;
+    }
+    if (button === 1) {
+      pointer(el, 'pointerdown', x, y); mouseEv(el, 'mousedown', x, y, { ...mods, button, buttons });
+      pointer(el, 'pointerup', x, y); mouseEv(el, 'mouseup', x, y, { ...mods, button });
+      mouseEv(el, 'auxclick', x, y, { ...mods, button });
+      const a = el.closest && el.closest('a[href]');
+      if (a) return { text: `Mittelklick auf ${label}.`, openTab: a.href };
+      return `Mittelklick auf ${label}.`;
+    }
+    for (let i = 1; i <= clicks; i++) {
+      pointer(el, 'pointerdown', x, y); mouseEv(el, 'mousedown', x, y, { ...mods, detail: i, buttons: 1 });
+      if (i === 1 && typeof el.focus === 'function') el.focus({ preventScroll: true });
+      pointer(el, 'pointerup', x, y); mouseEv(el, 'mouseup', x, y, { ...mods, detail: i });
+      if (i === 1 && !mods.shiftKey && !mods.ctrlKey && !mods.altKey && !mods.metaKey && typeof el.click === 'function') el.click();
+      else mouseEv(el, 'click', x, y, { ...mods, detail: i });
+    }
+    if (clicks >= 2) mouseEv(el, 'dblclick', x, y, { ...mods, detail: 2 });
+    if (clicks === 3) selectBlock(el);
+    else if (clicks === 2) selectWordAt(el, x, y);
+    const what = clicks === 3 ? 'Dreifachklick' : clicks === 2 ? 'Doppelklick' : 'Geklickt';
+    return `${what}: ${label}`;
+  }
+  function selectBlock(el) {
+    const t = el.tagName && el.tagName.toLowerCase();
+    if ((t === 'input' || t === 'textarea') && el.select) { el.select(); return; }
+    const sel = getSelection(); if (!sel) return;
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    sel.removeAllRanges(); sel.addRange(range);
+  }
+  function selectWordAt(el, x, y) {
+    const t = el.tagName && el.tagName.toLowerCase();
+    if (t === 'input' || t === 'textarea') return;
+    const sel = getSelection();
+    const pos = document.caretRangeFromPoint ? document.caretRangeFromPoint(x, y) : null;
+    if (!sel || !pos || pos.startContainer.nodeType !== 3) return;
+    const txt = pos.startContainer.textContent;
+    let a = pos.startOffset, b = pos.startOffset;
+    while (a > 0 && /[\p{L}\p{N}_-]/u.test(txt[a - 1])) a--;
+    while (b < txt.length && /[\p{L}\p{N}_-]/u.test(txt[b])) b++;
+    if (a === b) return;
+    const range = document.createRange();
+    range.setStart(pos.startContainer, a); range.setEnd(pos.startContainer, b);
+    sel.removeAllRanges(); sel.addRange(range);
+  }
+  function hover(args) {
+    const el = targetFrom(args);
+    const { x, y } = pointAt(el, args);
+    pointer(el, 'pointerover', x, y); pointer(el, 'pointerenter', x, y);
+    mouseEv(el, 'mouseover', x, y); mouseEv(el, 'mouseenter', x, y, { bubbles: false });
+    pointer(el, 'pointermove', x, y); mouseEv(el, 'mousemove', x, y);
+    return `Maus über ${describe(el)}.`;
+  }
+  function dragPoint(prefix, args) {
+    const a = { ref: args[prefix + '_ref'], x: args[prefix + '_x'], y: args[prefix + '_y'] };
+    const el = targetFrom(a);
+    return { el, ...pointAt(el, a) };
+  }
+  function drag(args) {
+    const from = dragPoint('from', args);
+    const to = dragPoint('to', args);
+    const src = from.el;
+    pointer(src, 'pointerover', from.x, from.y); mouseEv(src, 'mouseover', from.x, from.y);
+    pointer(src, 'pointerdown', from.x, from.y); mouseEv(src, 'mousedown', from.x, from.y, { buttons: 1 });
+    // HTML5-Drag-and-drop, falls das Element draggable ist
+    let dt = null;
+    const html5 = src.closest && src.closest('[draggable="true"]');
+    if (html5) {
+      try { dt = new DataTransfer(); } catch (_) { dt = null; }
+      html5.dispatchEvent(new DragEvent('dragstart', { bubbles: true, cancelable: true, composed: true, clientX: from.x, clientY: from.y, dataTransfer: dt }));
+    }
+    const steps = 8;
+    let over = src;
+    for (let i = 1; i <= steps; i++) {
+      const x = from.x + (to.x - from.x) * i / steps, y = from.y + (to.y - from.y) * i / steps;
+      const hit = deepElementFromPoint(x, y) || to.el;
+      over = hit;
+      pointer(hit, 'pointermove', x, y);
+      mouseEv(hit, 'mousemove', x, y, { buttons: 1 });
+      // viele Bibliotheken hören auf document/window
+      mouseEv(document, 'mousemove', x, y, { buttons: 1 });
+      if (html5) hit.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, composed: true, clientX: x, clientY: y, dataTransfer: dt }));
+    }
+    if (html5) {
+      over.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, composed: true, clientX: to.x, clientY: to.y, dataTransfer: dt }));
+      html5.dispatchEvent(new DragEvent('dragend', { bubbles: true, cancelable: true, composed: true, clientX: to.x, clientY: to.y, dataTransfer: dt }));
+    }
+    pointer(over, 'pointerup', to.x, to.y); mouseEv(over, 'mouseup', to.x, to.y);
+    mouseEv(document, 'mouseup', to.x, to.y);
+    // Schieberegler (input type=range) direkt nachführen
+    if (src.tagName === 'INPUT' && (src.type || '').toLowerCase() === 'range') {
+      const r = src.getBoundingClientRect();
+      const frac = Math.min(1, Math.max(0, (to.x - r.left) / Math.max(1, r.width)));
+      const min = Number(src.min || 0), max = Number(src.max || 100);
+      nativeSetValue(src, String(min + (max - min) * frac));
+      src.dispatchEvent(new Event('input', { bubbles: true }));
+      src.dispatchEvent(new Event('change', { bubbles: true }));
+      return `Schieberegler ${describe(src)} auf ${src.value} gezogen.`;
+    }
+    return `Gezogen von ${describe(src)} nach ${describe(to.el)}.`;
+  }
+  function deepElementFromPoint(x, y) {
+    const panel = document.getElementById(PANEL_ID);
+    if (panel) panel.style.setProperty('pointer-events', 'none', 'important');
+    let el = document.elementFromPoint(x, y);
+    while (el && el.shadowRoot) {
+      const inner = el.shadowRoot.elementFromPoint(x, y);
+      if (!inner || inner === el) break;
+      el = inner;
+    }
+    if (panel) panel.style.removeProperty('pointer-events');
+    return el && !isOurs(el) ? el : null;
   }
 
   function nativeSetValue(el, value) {
@@ -301,6 +437,110 @@
     if (args.submit) msg += ' ' + pressEnter(el);
     return msg;
   }
+  function formInput(args) {
+    const el = getEl(args.ref);
+    const blocked = blockedField(el);
+    if (blocked) throw new Error(blocked);
+    const v = args.value;
+    const tag = el.tagName.toLowerCase();
+    const ty = (el.type || '').toLowerCase();
+    const fire = () => { el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); };
+    if (tag === 'select') {
+      const wants = (Array.isArray(v) ? v : [v]).map(x => String(x).trim().toLowerCase());
+      const opts = Array.from(el.options);
+      const pick = (w) => opts.find(o => o.text.trim().toLowerCase() === w || o.value.toLowerCase() === w) || opts.find(o => o.text.toLowerCase().includes(w));
+      const chosen = wants.map(pick);
+      if (chosen.some(o => !o)) throw new Error(`Option "${wants[chosen.findIndex(o => !o)]}" nicht gefunden. Vorhanden: ${opts.slice(0, 30).map(o => clean(o.text, 30)).join(' | ')}`);
+      if (el.multiple) opts.forEach(o => { o.selected = chosen.includes(o); }); else el.value = chosen[0].value;
+      fire();
+      return `Ausgewählt: ${chosen.map(o => '"' + o.text.trim() + '"').join(', ')} in ${describe(el)}.`;
+    }
+    if (tag === 'input' && (ty === 'checkbox' || ty === 'radio')) {
+      const want = typeof v === 'boolean' ? v : !/^(false|0|nein|no|aus|off|)$/i.test(String(v).trim());
+      if (el.checked !== want) {
+        if (ty === 'radio' && !want) { el.checked = false; fire(); }
+        else el.click(); // löst die Ereignisse der Seite wie ein echter Klick aus
+      }
+      return `${describe(el)} ist jetzt ${el.checked ? 'angehakt' : 'nicht angehakt'}.`;
+    }
+    const role = roleOf(el);
+    if (role === 'checkbox' || role === 'switch' || role === 'radio') {
+      const want = typeof v === 'boolean' ? v : !/^(false|0|nein|no|aus|off|)$/i.test(String(v).trim());
+      const cur = el.getAttribute('aria-checked') === 'true';
+      if (cur !== want) el.click();
+      return `${describe(el)}: aria-checked=${el.getAttribute('aria-checked')}.`;
+    }
+    if (tag === 'input' || tag === 'textarea') {
+      el.focus();
+      nativeSetValue(el, String(v));
+      fire();
+      if (String(el.value) !== String(v) && !['number', 'range'].includes(ty)) return `Wert gesetzt, die Seite zeigt aber "${clean(el.value, 60)}".`;
+      return `Wert von ${describe(el)} ist jetzt "${clean(el.value, 80)}".`;
+    }
+    if (el.isContentEditable) {
+      el.focus();
+      document.execCommand('selectAll', false, null);
+      document.execCommand('insertText', false, String(v));
+      return `Text in ${describe(el)} gesetzt.`;
+    }
+    throw new Error(`${describe(el)} ist kein Formularelement. Für Kästchen der Seite click verwenden.`);
+  }
+
+  const STOP = new Set(['der', 'die', 'das', 'den', 'dem', 'des', 'ein', 'eine', 'einen', 'zum', 'zur', 'für', 'mit', 'von', 'auf', 'im', 'in', 'und', 'oder', 'the', 'a', 'an', 'to', 'of', 'for', 'on', 'and', 'or', 'with']);
+  const SYN = {
+    button: ['button', 'schaltfläche', 'knopf', 'taste'], link: ['link', 'verweis'],
+    textbox: ['feld', 'eingabefeld', 'textfeld', 'eingabe', 'input', 'field', 'box', 'textbox'],
+    searchbox: ['suche', 'suchfeld', 'search', 'suchen'], combobox: ['auswahl', 'liste', 'dropdown', 'select', 'menü', 'combobox'],
+    checkbox: ['kästchen', 'checkbox', 'häkchen', 'haken'], radio: ['option', 'radio', 'optionsfeld'],
+    heading: ['überschrift', 'heading', 'titel'], img: ['bild', 'image', 'foto', 'logo', 'icon'], tab: ['reiter', 'tab']
+  };
+  function stem(w) { return w.replace(/(en|er|es|e|n|s)$/u, ''); }
+  function find(args) {
+    const q = String(args.query || '').toLowerCase();
+    const words = q.split(/[^\p{L}\p{N}]+/u).filter(w => w.length > 1 && !STOP.has(w));
+    if (!words.length) throw new Error('Bitte eine Beschreibung angeben.');
+    const cands = [];
+    const walk = (root) => {
+      for (const el of root.querySelectorAll('*')) {
+        if (cands.length > 8000) return;
+        if (isOurs(el)) continue;
+        if (el.shadowRoot) walk(el.shadowRoot);
+        const role = roleOf(el);
+        if (!isInteractive(el, role) && role !== 'heading' && role !== 'img') continue;
+        if (!isVisible(el)) continue;
+        cands.push({ el, role });
+      }
+    };
+    walk(document.body || document.documentElement);
+    const scored = [];
+    for (const c of cands) {
+      const el = c.el;
+      const hay = [nameOf(el), el.getAttribute('placeholder'), el.getAttribute('title'), el.getAttribute('name'), el.id,
+        el.getAttribute('aria-label'), el.getAttribute('type'), typeof el.className === 'string' ? el.className : '', el.getAttribute('href')]
+        .filter(Boolean).join(' ').toLowerCase();
+      const roleWords = [c.role || '', ...(SYN[c.role] || [])].filter(Boolean);
+      const tokens = hay.split(/[^\p{L}\p{N}]+/u).filter(t => t.length > 2);
+      let score = 0;
+      for (const w of words) {
+        const sw = stem(w);
+        if (hay.includes(w)) score += 3;
+        else if (sw.length > 2 && hay.includes(sw)) score += 2;
+        // zusammengesetzte Wörter: „Suchfeld“ passt zu „Suche“, „Warenkorb-Button“ zu „Warenkorb“
+        else if (tokens.some(t => stem(t).length >= 4 && w.includes(stem(t)))) score += 2;
+        if (roleWords.some(r => r === w || stem(r) === sw || (r.length >= 4 && w.length > r.length && (w.endsWith(r) || w.startsWith(r))))) score += 1.5;
+      }
+      if (score > 0) {
+        const r = el.getBoundingClientRect();
+        if (r.bottom >= 0 && r.top <= innerHeight) score += 0.3;
+        scored.push({ score, c });
+      }
+    }
+    scored.sort((a, b) => b.score - a.score);
+    const top = scored.slice(0, 20);
+    if (!top.length) return `Nichts passendes zu "${args.query}" gefunden. read_page oder screenshot verwenden.`;
+    return top.map(({ c }) => `[${refFor(c.el)}] ${c.role || c.el.tagName.toLowerCase()} "${nameOf(c.el)}"${extras(c.el, c.role)}`).join('\n');
+  }
+
   function pressKey(args) {
     const k = String(args.key || '').trim();
     if (!k) throw new Error('Keine Taste angegeben.');
@@ -346,6 +586,14 @@
       const clickable = el.closest('a,button,input,[role="button"],[role="link"]') || el;
       label = describe(clickable);
       return { label: `klicken auf ${label}`, risky: RISKY.test(nameOf(clickable) + ' ' + (clickable.value || '')) };
+    }
+    if (name === 'form_input') {
+      el = getEl(args.ref);
+      const ty = (el.type || '').toLowerCase();
+      const isBox = ty === 'checkbox' || ty === 'radio' || ['checkbox', 'switch', 'radio'].includes(roleOf(el));
+      const on = args.value === true || (typeof args.value === 'string' && !/^(false|0|nein|no|aus|off|)$/i.test(args.value.trim()));
+      if (!isBox || !on) return { label: `${describe(el)} setzen`, risky: false };
+      return { label: `${describe(el)} anhaken`, risky: CONSENT.test(nameOf(el)) || RISKY.test(nameOf(el)) };
     }
     el = name === 'type' ? getEl(args.ref) : (document.activeElement || document.body);
     const form = el.form || (el.closest && el.closest('form'));
@@ -400,7 +648,11 @@
         switch (msg.name) {
           case 'get_page_text': return { text: pageText() };
           case 'read_page': return { text: readPage(!!a.interactive_only) };
-          case 'click': return { text: click(a) };
+          case 'click': { const r = click(a); return typeof r === 'string' ? { text: r } : r; }
+          case 'hover': return { text: hover(a) };
+          case 'drag': return { text: drag(a) };
+          case 'form_input': return { text: formInput(a) };
+          case 'find': return { text: find(a) };
           case 'type': return { text: type(a) };
           case 'press_key': return { text: pressKey(a) };
           case 'scroll': return { text: scroll(a) };
