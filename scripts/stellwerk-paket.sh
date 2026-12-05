@@ -48,6 +48,7 @@ xcodebuild -project xcode/Lotse/Lotse.xcodeproj -scheme Lotse -configuration Rel
   -derivedDataPath "$OUT/dd" \
   CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="$IDENTITY" DEVELOPMENT_TEAM="$TEAM" PROVISIONING_PROFILE_SPECIFIER="" \
   ENABLE_HARDENED_RUNTIME=YES OTHER_CODE_SIGN_FLAGS="--timestamp" CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO \
+  CODE_SIGN_ENTITLEMENTS="$ROOT/scripts/Lotse.entitlements" \
   MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD_NR" \
   -quiet build
 
@@ -56,6 +57,10 @@ APP=$(find "$OUT/dd/Build/Products/Release" -maxdepth 1 -name "Lotse.app" | head
 cp -R "$APP" "$OUT/Lotse.app"
 APP="$OUT/Lotse.app"
 codesign --verify --deep --strict "$APP"
+# Safari nimmt die Erweiterung nur mit Sandbox an („plug-ins must be sandboxed“).
+for b in "$APP" "$APP/Contents/PlugIns/"*.appex; do
+  codesign -d --entitlements - "$b" 2>/dev/null | grep -q app-sandbox || { echo "Sandbox-Berechtigung fehlt in $b"; exit 1; }
+done
 
 echo "Schicke an Apple zur Beglaubigung (dauert meist 1–5 Minuten) …"
 ditto -c -k --keepParent "$APP" "$OUT/Lotse-notarize.zip"

@@ -27,7 +27,7 @@ Lotse ist ein privates Werkzeug von Frank, kein Produkt der Tunaro Suite und kei
 
 ## Bauen und verteilen
 - Bundle-IDs: App `de.frankbecker.lotse`, Erweiterung `de.frankbecker.lotse.Extension`. Die Groß-/Kleinschreibung muss passen, sonst bricht der Build ab. Das Skript korrigiert das nach dem Erzeugen des Projekts.
-- Signatur: „Developer ID Application: Frank Becker (28KA46LLXK)“, Beglaubigungsprofil `tunaro-notary`. `CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO`, sonst lehnt Apple wegen `get-task-allow` ab.
+- Signatur: „Developer ID Application: Frank Becker (28KA46LLXK)“, Beglaubigungsprofil `tunaro-notary`. `CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO`, sonst lehnt Apple wegen `get-task-allow` ab. Dadurch fehlt aber die Sandbox – deshalb setzt das Skript `CODE_SIGN_ENTITLEMENTS=scripts/Lotse.entitlements` (ohne Sandbox lehnt Safari die Erweiterung ab: „plug-ins must be sandboxed“).
 - Neue Version: `bash scripts/stellwerk-paket.sh 1.0.2` setzt die Version in `extension/manifest.json`, baut und lädt hoch. Ohne Upload: `--ohne-upload`. Der Upload nutzt den Schlüsselbund-Eintrag „Stellwerk Upload“. Fehlt er, bleibt die ZIP in `build/`.
 - Alternative vom Hintergrunddienst aus: Auftrag `app lotse` in `~/Entwicklung/TunaroDock/auftrag.txt` (Status in `auftrag.status`, Log in `build.log`).
 - Version bleibt 1.x. Nur nach ausdrücklichem „veröffentlichen“ hochladen.
