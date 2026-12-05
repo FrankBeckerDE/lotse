@@ -47,7 +47,7 @@ echo "Baue Lotse $VERSION ($BUILD_NR) …"
 xcodebuild -project xcode/Lotse/Lotse.xcodeproj -scheme Lotse -configuration Release \
   -derivedDataPath "$OUT/dd" \
   CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="$IDENTITY" DEVELOPMENT_TEAM="$TEAM" PROVISIONING_PROFILE_SPECIFIER="" \
-  ENABLE_HARDENED_RUNTIME=YES OTHER_CODE_SIGN_FLAGS="--timestamp" \
+  ENABLE_HARDENED_RUNTIME=YES OTHER_CODE_SIGN_FLAGS="--timestamp" CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO \
   MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD_NR" \
   -quiet build
 
@@ -59,7 +59,14 @@ codesign --verify --deep --strict "$APP"
 
 echo "Schicke an Apple zur Beglaubigung (dauert meist 1–5 Minuten) …"
 ditto -c -k --keepParent "$APP" "$OUT/Lotse-notarize.zip"
-xcrun notarytool submit "$OUT/Lotse-notarize.zip" --keychain-profile "$NOTARY_PROFILE" --wait
+SUBMIT=$(xcrun notarytool submit "$OUT/Lotse-notarize.zip" --keychain-profile "$NOTARY_PROFILE" --wait 2>&1) || true
+echo "$SUBMIT"
+if ! printf '%s' "$SUBMIT" | grep -q "status: Accepted"; then
+  ID=$(printf '%s\n' "$SUBMIT" | sed -n 's/^ *id: \([0-9a-f-]*\)$/\1/p' | head -1)
+  echo "Beglaubigung abgelehnt – Apples Begründung:"
+  [ -n "$ID" ] && xcrun notarytool log "$ID" --keychain-profile "$NOTARY_PROFILE" || true
+  exit 1
+fi
 xcrun stapler staple "$APP"
 spctl --assess --type execute -v "$APP"
 

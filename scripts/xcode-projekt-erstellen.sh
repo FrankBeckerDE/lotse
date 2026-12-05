@@ -22,6 +22,14 @@ xcrun safari-web-extension-converter extension \
   --no-prompt \
   --force
 
+# Der Umwandler schreibt die Bundle-ID der App mit großem „L“ (de.frankbecker.Lotse), die der Erweiterung klein –
+# dann bricht der Build ab („not prefixed with the parent app's bundle identifier“). Einheitlich klein schreiben.
+for f in xcode/Lotse/Lotse.xcodeproj/project.pbxproj xcode/Lotse/Lotse.xcodeproj/project.xcproj; do
+  [ -f "$f" ] || continue   # Xcode 27 speichert das Projekt als project.xcproj (JSON), ältere als project.pbxproj
+  sed -i '' -e "s/PRODUCT_BUNDLE_IDENTIFIER = ${BUNDLE_ID%.*}\.Lotse;/PRODUCT_BUNDLE_IDENTIFIER = $BUNDLE_ID;/g" \
+            -e "s/\"PRODUCT_BUNDLE_IDENTIFIER\": \"${BUNDLE_ID%.*}\.Lotse\"/\"PRODUCT_BUNDLE_IDENTIFIER\": \"$BUNDLE_ID\"/g" "$f"
+done
+
 echo
 echo "Fertig. Projekt: xcode/Lotse/Lotse.xcodeproj"
 echo "Die Erweiterungsdateien werden nicht kopiert, sondern verlinkt:"
