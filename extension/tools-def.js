@@ -172,6 +172,14 @@
       input_schema: { type: 'object', properties: { tab_id: { type: 'integer' } }, required: ['tab_id'] }
     },
     {
+      name: 'javascript_tool',
+      bridgeOnly: true,
+      description: 'Führt JavaScript im Seitenkontext des Tabs aus (wie in der Entwicklerkonsole, mit Zugriff auf window und die Variablen der Seite). '
+        + 'Der Wert des letzten Ausdrucks wird zurückgegeben; await ist erlaubt. Höchstens 110 s pro Aufruf. '
+        + 'Nur für die Brücke und nur, wenn in den Lotse-Einstellungen „JavaScript erlauben“ eingeschaltet ist.',
+      input_schema: { type: 'object', properties: { tab_id: TAB, text: { type: 'string', description: 'Der JavaScript-Code.' } }, required: ['text'] }
+    },
+    {
       name: 'request_confirmation',
       panelOnly: true,
       description: 'Fragt den Nutzer um Erlaubnis. PFLICHT vor jeder Aktion, die etwas absendet, kauft, bezahlt, löscht, veröffentlicht, Nachrichten verschickt oder Einstellungen ändert. Beschreibe genau, was passieren wird.',

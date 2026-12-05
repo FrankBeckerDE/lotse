@@ -7,7 +7,7 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const crypto = require('crypto');
-const { WebSocketServer } = require('ws');
+const { WebSocketServer, WebSocket } = require('ws');
 const { Server } = require('@modelcontextprotocol/sdk/server/index.js');
 const { StdioServerTransport } = require('@modelcontextprotocol/sdk/server/stdio.js');
 const { ListToolsRequestSchema, CallToolRequestSchema } = require('@modelcontextprotocol/sdk/types.js');
@@ -46,14 +46,28 @@ let listenError = null;
 let seq = 0;
 const pending = new Map();
 
-const wss = new WebSocketServer({ host: '127.0.0.1', port: PORT, maxPayload: 64 * 1024 * 1024 });
-wss.on('listening', () => log(`wartet auf Safari auf 127.0.0.1:${PORT}`));
-wss.on('error', (e) => {
+// Eigener HTTP-Server, damit wir das Lauschen auf dem Port später erneut versuchen können.
+// Grund: Die Claude-Desktop-App startet die Brücke ggf. mehrfach (z. B. für lokale Chats und für
+// Cloud-Sitzungen). Ist der Port beim Start belegt, versucht jede Kopie es beim nächsten Werkzeugaufruf noch einmal.
+const httpServer = require('http').createServer((req, res) => { res.writeHead(426); res.end(); });
+const wss = new WebSocketServer({ server: httpServer, maxPayload: 64 * 1024 * 1024 });
+httpServer.on('listening', () => { listenError = null; log(`wartet auf Safari auf 127.0.0.1:${PORT}`); });
+httpServer.on('error', (e) => {
   listenError = e;
   log(e.code === 'EADDRINUSE'
     ? `Port ${PORT} ist belegt – läuft schon eine andere Claude-Code-Sitzung mit Lotse?`
     : 'WebSocket-Fehler: ' + e.message);
 });
+wss.on('error', () => { /* Fehler kommen über httpServer */ });
+function tryListen() {
+  return new Promise((resolve) => {
+    if (httpServer.listening) return resolve(true);
+    const done = () => { httpServer.off('listening', done); httpServer.off('error', done); resolve(httpServer.listening); };
+    httpServer.once('listening', done); httpServer.once('error', done);
+    try { httpServer.listen(PORT, '127.0.0.1'); } catch (e) { listenError = e; done(); }
+  });
+}
+tryListen();
 
 // Gegenseitige Anmeldung ohne das Token zu senden: Beide Seiten beweisen mit HMAC(Token, Zufallszahlen),
 // dass sie das Token kennen. So kann ein fremdes Programm auf diesem Port weder das Token abgreifen
@@ -71,6 +85,13 @@ wss.on('connection', (ws) => {
     if (!authed) {
       const nonceC = typeof m.nonce === 'string' && /^[a-f0-9]{32}$/.test(m.nonce) ? m.nonce : null;
       if (m.type === 'hello' && nonceC && typeof m.mac === 'string'
+          && safeEqual(m.mac, hmac('lotse-peer|' + nonceS + '|' + nonceC))) {
+        // Eine zweite Kopie der Brücke (z. B. für eine andere Claude-Sitzung) hängt sich an.
+        authed = 'peer';
+        clearTimeout(authTimer);
+        ws.send(JSON.stringify({ type: 'welcome', mac: hmac('lotse-srv-peer|' + nonceC + '|' + nonceS) }));
+        log('zweite Brücke angehängt');
+      } else if (m.type === 'hello' && nonceC && typeof m.mac === 'string'
           && safeEqual(m.mac, hmac('lotse-ext|' + nonceS + '|' + nonceC))) {
         authed = true;
         clearTimeout(authTimer);
@@ -80,6 +101,14 @@ wss.on('connection', (ws) => {
         log('Safari-Erweiterung verbunden (Version ' + (m.version || '?') + ')');
       } else {
         ws.close(4003, 'bad token');
+      }
+      return;
+    }
+    if (authed === 'peer') {
+      if (m.type === 'call' && TOOL_NAMES.has(m.tool)) {
+        callExtension(m.tool, m.args || {}).then((result) => {
+          try { ws.send(JSON.stringify({ type: 'result', id: m.id, result })); } catch (_) { /* */ }
+        });
       }
       return;
     }
@@ -108,7 +137,12 @@ async function waitForExtension(ms) {
 }
 
 async function callExtension(tool, args) {
-  if (listenError) {
+  if (!httpServer.listening) await tryListen();
+  if (!httpServer.listening && listenError && listenError.code === 'EADDRINUSE') {
+    const r = await peerCall(tool, args);
+    if (r) return r;
+  }
+  if (!httpServer.listening && listenError) {
     return errorResult(listenError.code === 'EADDRINUSE'
       ? `Lotse-Brücke: Port ${PORT} ist belegt (vermutlich nutzt eine andere Claude-Code-Sitzung Lotse). Dort beenden oder LOTSE_PORT ändern.`
       : 'Lotse-Brücke: ' + listenError.message);
@@ -122,6 +156,56 @@ async function callExtension(tool, args) {
     pending.set(id, { resolve, timer });
     try { ext.send(JSON.stringify({ type: 'call', id, tool, args })); }
     catch (e) { clearTimeout(timer); pending.delete(id); resolve(errorResult('Senden an Safari fehlgeschlagen: ' + e.message)); }
+  });
+}
+
+// ---------------- Zweite Kopie: über die erste Brücke weiterleiten ----------------
+// Ist der Port schon von einer anderen Lotse-Brücke belegt (z. B. startet die Claude-Desktop-App die Brücke
+// für lokale Chats und für Cloud-Sitzungen getrennt), meldet sich diese Kopie dort mit demselben Token an
+// und lässt ihre Aufrufe durchreichen. Liefert null, wenn auf dem Port keine Lotse-Brücke antwortet.
+let peer = null; // Promise<WebSocket|null>
+const peerPending = new Map();
+let peerSeq = 0;
+function connectPeer() {
+  if (peer) return peer;
+  peer = new Promise((resolve) => {
+    let ws;
+    try { ws = new WebSocket(`ws://127.0.0.1:${PORT}`, { maxPayload: 64 * 1024 * 1024 }); }
+    catch (_) { peer = null; return resolve(null); }
+    const nonceC = crypto.randomBytes(16).toString('hex');
+    let nonceS = null, ok = false;
+    const fail = () => { if (!ok) { peer = null; resolve(null); } };
+    const t = setTimeout(() => { try { ws.close(); } catch (_) { /* */ } fail(); }, 5000);
+    ws.on('message', (data) => {
+      let m; try { m = JSON.parse(data); } catch (_) { return; }
+      if (!ok && m.type === 'challenge' && typeof m.nonce === 'string') {
+        nonceS = m.nonce;
+        ws.send(JSON.stringify({ type: 'hello', nonce: nonceC, mac: hmac('lotse-peer|' + nonceS + '|' + nonceC) }));
+      } else if (!ok && m.type === 'welcome') {
+        if (nonceS && typeof m.mac === 'string' && safeEqual(m.mac, hmac('lotse-srv-peer|' + nonceC + '|' + nonceS))) {
+          ok = true; clearTimeout(t); log('an vorhandene Lotse-Brücke angehängt'); resolve(ws);
+        } else { try { ws.close(); } catch (_) { /* */ } }
+      } else if (ok && m.type === 'result' && peerPending.has(m.id)) {
+        const p = peerPending.get(m.id); peerPending.delete(m.id); clearTimeout(p.timer); p.resolve(m.result);
+      }
+    });
+    ws.on('error', () => {});
+    ws.on('close', () => {
+      clearTimeout(t); fail(); peer = null;
+      for (const [id, p] of peerPending) { clearTimeout(p.timer); p.resolve(errorResult('Verbindung zur anderen Lotse-Brücke abgebrochen.')); peerPending.delete(id); }
+    });
+  });
+  return peer;
+}
+async function peerCall(tool, args) {
+  const ws = await connectPeer();
+  if (!ws) return null;
+  const id = ++peerSeq;
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => { peerPending.delete(id); resolve(errorResult(`Zeitüberschreitung bei ${tool}.`)); }, CALL_TIMEOUT_MS + 5000);
+    peerPending.set(id, { resolve, timer });
+    try { ws.send(JSON.stringify({ type: 'call', id, tool, args })); }
+    catch (e) { clearTimeout(timer); peerPending.delete(id); resolve(errorResult('Senden an die andere Lotse-Brücke fehlgeschlagen: ' + e.message)); }
   });
 }
 

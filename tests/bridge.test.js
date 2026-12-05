@@ -17,7 +17,7 @@ const assert = (c, m) => { if (!c) { console.error('FEHLER:', m); process.exit(1
   const client = new Client({ name: 'test', version: '1' });
   await client.connect(new StdioClientTransport({ command: 'node', args: [server], env }));
   const { tools } = await client.listTools();
-  assert(tools.length === 18 && !tools.find(t => t.name === 'request_confirmation'), `18 Werkzeuge, ohne request_confirmation (${tools.map(t=>t.name).join(',')})`);
+  assert(tools.length === 19 && tools.find(t => t.name === 'javascript_tool') && !tools.find(t => t.name === 'request_confirmation'), `19 Werkzeuge mit javascript_tool, ohne request_confirmation (${tools.map(t=>t.name).join(',')})`);
 
   let r = await client.callTool({ name: 'tabs_list', arguments: {} });
   assert(r.isError && /nicht verbunden/.test(r.content[0].text), 'Fehlermeldung ohne Safari');
@@ -45,7 +45,19 @@ const assert = (c, m) => { if (!c) { console.error('FEHLER:', m); process.exit(1
   assert(!r.isError && r.content[0].text === 'click:{"ref":"ref_3"}', 'click wird durchgereicht');
   r = await client.callTool({ name: 'screenshot', arguments: {} });
   assert(r.content[0].type === 'image' && r.content[0].mimeType === 'image/jpeg' && r.content[1].text === 'Bild 800x600', 'Bild wird in MCP-Format umgewandelt');
+  // zweite Kopie der Brücke (Port belegt) hängt sich an die erste an und reicht durch
+  const client2 = new Client({ name: 'test2', version: '1' });
+  await client2.connect(new StdioClientTransport({ command: 'node', args: [server], env }));
+  r = await client2.callTool({ name: 'click', arguments: { ref: 'ref_7' } });
+  assert(!r.isError && r.content[0].text === 'click:{"ref":"ref_7"}', 'zweite Brücke reicht über die erste durch');
+  r = await client2.callTool({ name: 'screenshot', arguments: {} });
+  assert(r.content[0].type === 'image' && r.content[0].data === 'AAAA', 'zweite Brücke: Bild kommt an');
+  // erste Brücke weg -> zweite übernimmt den Port
   await client.close();
+  await new Promise(r2 => setTimeout(r2, 500));
+  r = await client2.callTool({ name: 'tabs_list', arguments: {} });
+  assert(r.isError && /nicht verbunden/.test(r.content[0].text), 'zweite Brücke übernimmt den Port, wenn die erste beendet ist');
+  await client2.close();
   console.log('Alle Brücken-Tests bestanden.');
   process.exit(0);
 })().catch(e => { console.error(e); process.exit(1); });

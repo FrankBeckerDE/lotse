@@ -10,7 +10,8 @@ const DEFAULTS = {
   panelMode: 'overlay', // overlay | window
   bridgeEnabled: false,
   bridgePort: 8765,
-  bridgeToken: ''
+  bridgeToken: '',
+  bridgeJs: false
 };
 async function getSettings() {
   const s = await api.storage.local.get(Object.keys(DEFAULTS));
@@ -312,6 +313,7 @@ async function runTool(name, args, ctx) {
   const tool = LOTSE_TOOLS.find(t => t.name === name);
   if (!tool) return textResult('Unbekanntes Werkzeug: ' + name, true);
   if (tool.panelOnly && ctx.source !== 'panel') return textResult('Nicht verfügbar.', true);
+  if (tool.bridgeOnly && ctx.source !== 'bridge') return textResult('Nicht verfügbar.', true);
   const tabId = args.tab_id != null ? Number(args.tab_id) : await ctx.getTarget();
 
   try {
@@ -359,6 +361,11 @@ async function runTool(name, args, ctx) {
         }
         await waitForLoad(tabId);
         return textResult(`Geladen: ${await tabInfo(tabId)}`);
+      }
+      case 'javascript_tool': {
+        if (!(await getSettings()).bridgeJs) return textResult('JavaScript ist in den Lotse-Einstellungen ausgeschaltet (Brücke → „JavaScript erlauben“).', true);
+        const r = await sendToContent(tabId, { type: 'lotse:eval', code: String(args.text || '') });
+        return textResult(r.text, !!r.isError);
       }
       case 'wait':
         await sleep(Math.min(10, Math.max(0, Number(args.seconds) || 1)) * 1000);
@@ -445,7 +452,8 @@ async function callClaude(st, system, messages, tools, signal, maxTokens) {
 }
 
 function toolsFor(mode) {
-  const list = LOTSE_TOOLS.filter(t => mode === 'agent' || t.readOnly)
+  const list = LOTSE_TOOLS.filter(t => !t.bridgeOnly)
+    .filter(t => mode === 'agent' || t.readOnly)
     .filter(t => mode === 'agent' || t.name !== 'request_confirmation')
     .map(t => ({ name: t.name, description: t.description, input_schema: t.input_schema }));
   if (list.length) list[list.length - 1] = { ...list[list.length - 1], cache_control: { type: 'ephemeral' } };

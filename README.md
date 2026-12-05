@@ -58,6 +58,10 @@ In Claude Code zum Beispiel:
 
 > Öffne hwapp.wsp-innenausbau.de in einem neuen Safari-Tab, lege einen Testkunden an und prüf mit einem Screenshot, ob er in der Liste erscheint.
 
+**JavaScript-Werkzeug:** Über die Brücke gibt es zusätzlich `javascript_tool` (Code im Seitenkontext ausführen, letzter Ausdruck ist das Ergebnis, `await` erlaubt). Es ist standardmäßig aus und wird in den Lotse-Einstellungen unter „JavaScript erlauben“ eingeschaltet. Im Panel steht es nie zur Verfügung. Seiten mit strenger Content-Security-Policy lassen es nicht zu.
+
+Läuft die Brücke mehrfach (z. B. startet die Claude-Desktop-App sie für lokale Chats und für Cloud-Sitzungen getrennt), hängt sich jede weitere Kopie an die erste an und lässt ihre Aufrufe durchreichen.
+
 Hinweise:
 - Die Brücke hört nur auf `127.0.0.1` (Port 8765) und akzeptiert nur die Erweiterung mit dem richtigen Token.
 - Claude Code arbeitet in deinem **echten Safari mit deinen Anmeldungen**. Am besten in einem eigenen Tab oder Fenster testen lassen.

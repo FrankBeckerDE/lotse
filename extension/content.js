@@ -629,6 +629,99 @@
     if (f) f.style.setProperty('visibility', v ? 'visible' : 'hidden', 'important');
   }
 
+  // ---------- JavaScript im Seitenkontext (nur Brücke, nur wenn in den Einstellungen erlaubt) ----------
+  // Liefert mögliche Funktionsrümpfe, bei denen der letzte Ausdruck zurückgegeben wird (für Code mit await).
+  function jsBodies(code) {
+    const bounds = [];
+    let depth = 0, i = 0, q = null;
+    const n = code.length;
+    while (i < n) {
+      const c = code[i], d = code[i + 1];
+      if (q) {
+        if (c === '\\') { i += 2; continue; }
+        if (c === q) q = null;
+        i++; continue;
+      }
+      if (c === '/' && d === '/') { const e = code.indexOf('\n', i); i = e < 0 ? n : e; continue; }
+      if (c === '/' && d === '*') { const e = code.indexOf('*/', i + 2); i = e < 0 ? n : e + 2; continue; }
+      if (c === '"' || c === "'" || c === '`') { q = c; i++; continue; }
+      if (c === '(' || c === '[' || c === '{') depth++;
+      else if (c === ')' || c === ']' || c === '}') { depth--; if (depth === 0 && c === '}') bounds.push(i); }
+      else if (depth === 0 && (c === ';' || c === '\n')) bounds.push(i);
+      i++;
+    }
+    const KW = /^(return|var|let|const|if|for|while|do|switch|function|async\s+function|class|throw|try|catch|finally|else|import|export)\b/;
+    const out = [];
+    const whole = code.trim().replace(/;\s*$/, '');
+    if (whole && !KW.test(whole)) out.push('return (' + whole + '\n);');
+    for (let k = bounds.length - 1; k >= 0; k--) {
+      const tail = code.slice(bounds[k] + 1).trim().replace(/;\s*$/, '');
+      if (!tail || KW.test(tail) || /^[)\]}.,]/.test(tail)) continue;
+      out.push(code.slice(0, bounds[k] + 1) + '\nreturn (' + tail + '\n);');
+    }
+    out.push(code);
+    return out;
+  }
+
+  function evalInPage(code, timeoutMs) {
+    return new Promise((resolve) => {
+      const id = Math.random().toString(36).slice(2) + Date.now().toString(36);
+      const evName = 'lotse-js-' + id;
+      let done = false;
+      const finish = (r) => {
+        if (done) return; done = true;
+        clearTimeout(timer);
+        document.removeEventListener(evName, onResult);
+        document.removeEventListener('securitypolicyviolation', onCsp);
+        resolve(r);
+      };
+      const onResult = (e) => {
+        let r; try { r = JSON.parse(e.detail); } catch (_) { r = { ok: false, v: 'Ungültige Antwort.' }; }
+        let t = String(r.v); if (t.length > 20000) t = t.slice(0, 20000) + ' … (gekürzt)';
+        finish({ text: t, isError: !r.ok });
+      };
+      const onCsp = (e) => {
+        if (e.violatedDirective && /script-src/.test(e.violatedDirective)) {
+          finish({ text: 'Die Seite erlaubt kein eingeschleustes JavaScript (Content-Security-Policy: ' + e.violatedDirective + ').', isError: true });
+        }
+      };
+      const timer = setTimeout(() => finish({ text: 'Zeitüberschreitung: Der Code lief länger als ' + Math.round(timeoutMs / 1000) + ' s.', isError: true }), timeoutMs);
+      document.addEventListener(evName, onResult);
+      document.addEventListener('securitypolicyviolation', onCsp);
+      const runner = '(' + function (evName, code, bodies) {
+        const send = (ok, v) => document.dispatchEvent(new CustomEvent(evName, { detail: JSON.stringify({ ok: ok, v: v }) }));
+        const ser = (v) => {
+          if (v === undefined) return 'undefined';
+          if (typeof v === 'string') return v;
+          if (v instanceof Element) return v.outerHTML.slice(0, 2000);
+          try { const j = JSON.stringify(v); return j === undefined ? String(v) : j; } catch (_) { return String(v); }
+        };
+        (async () => {
+          try {
+            let v;
+            if (!/\bawait\b/.test(code)) {
+              v = (0, eval)(code);
+            } else {
+              const AF = Object.getPrototypeOf(async function () {}).constructor;
+              let f = null, err = null;
+              for (const b of bodies) { try { f = new AF(b); break; } catch (e) { err = err || e; } }
+              if (!f) throw err;
+              v = await f();
+            }
+            if (v && typeof v.then === 'function') v = await v;
+            send(true, ser(v));
+          } catch (e) {
+            send(false, (e && e.name ? e.name + ': ' : '') + (e && e.message ? e.message : String(e)));
+          }
+        })();
+      } + ')(' + JSON.stringify(evName) + ',' + JSON.stringify(code) + ',' + JSON.stringify(jsBodies(code)) + ');';
+      const el = document.createElement('script');
+      el.textContent = runner;
+      (document.head || document.documentElement).appendChild(el);
+      el.remove();
+    });
+  }
+
   // ---------- Nachrichten ----------
   async function handle(msg) {
     switch (msg.type) {
@@ -643,6 +736,7 @@
         else location.reload();
         return {};
       case 'lotse:assess': return assess(msg.name, msg.args || {});
+      case 'lotse:eval': return evalInPage(String(msg.code || ''), 110000);
       case 'lotse:tool': {
         const a = msg.args || {};
         switch (msg.name) {

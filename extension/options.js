@@ -1,5 +1,5 @@
 const api = globalThis.browser || globalThis.chrome;
-const DEFAULTS = { apiKey: '', model: 'claude-sonnet-5-5', maxTokens: 4096, panelMode: 'overlay', bridgeEnabled: false, bridgePort: 8765, bridgeToken: '' };
+const DEFAULTS = { apiKey: '', model: 'claude-sonnet-5-5', maxTokens: 4096, panelMode: 'overlay', bridgeEnabled: false, bridgePort: 8765, bridgeToken: '', bridgeJs: false };
 const $ = (id) => document.getElementById(id);
 
 const DEFAULT_SHORTCUTS = [
