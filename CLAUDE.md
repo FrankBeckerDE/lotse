@@ -8,7 +8,7 @@ Eine eigene Safari-Erweiterung für den Mac (wie Claude in Chrome), Version 1.1.
 2. **Agent**, der Webseiten bedient,
 3. **Brücke für Claude Code / die Claude-Desktop-App**: ein lokaler MCP-Server, über den Claude Safari steuert.
 
-Lotse ist ein privates Werkzeug von Frank, kein Produkt der Tunaro Suite und kein Anthropic-Produkt. Repo: `github.com/FrankBeckerDE/lotse` (privat).
+Lotse ist ein privates Werkzeug von Frank, kein Produkt der Tunaro Suite und kein Anthropic-Produkt. Repo: `github.com/FrankBeckerDE/lotse` (öffentlich, MIT-Lizenz).
 
 ## Aufbau
 - `extension/` – Safari-Web-Extension (Manifest V2). `background.js`: Claude-API, Agent-Schleife, Werkzeuge, Brücken-Verbindung. `content.js`: Seite lesen und bedienen. `panel.*`, `options.*`, `tools-def.js`.
