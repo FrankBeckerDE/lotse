@@ -1,4 +1,6 @@
-# Lotse – Claude in Safari
+# Lotse – Claude-Erweiterung für Safari
+
+> **English:** Lotse is an open-source Safari extension for macOS that brings Claude into Safari: chat about the current page, an agent that clicks, types and fills in forms (with confirmation before anything is sent, bought or deleted), and a local MCP bridge that lets Claude Code or the Claude desktop app drive your real Safari, e.g. to test your own web apps. Bring your own Anthropic API key. Not affiliated with Anthropic. Documentation below is in German.
 
 Eine eigene Safari-Erweiterung für den Mac mit drei Funktionen:
 
@@ -56,7 +58,7 @@ Dann in Safari unter Lotse → Einstellungen → **Brücke für Claude Code**: �
 
 In Claude Code zum Beispiel:
 
-> Öffne hwapp.wsp-innenausbau.de in einem neuen Safari-Tab, lege einen Testkunden an und prüf mit einem Screenshot, ob er in der Liste erscheint.
+> Öffne http://localhost:3000 in einem neuen Safari-Tab, lege einen Testkunden an und prüf mit einem Screenshot, ob er in der Liste erscheint.
 
 **JavaScript-Werkzeug:** Über die Brücke gibt es zusätzlich `javascript_tool` (Code im Seitenkontext ausführen, letzter Ausdruck ist das Ergebnis, `await` erlaubt). Es ist standardmäßig aus und wird in den Lotse-Einstellungen unter „JavaScript erlauben“ eingeschaltet. Im Panel steht es nie zur Verfügung. Seiten mit strenger Content-Security-Policy lassen es nicht zu.
 
@@ -79,7 +81,7 @@ Danach die Desktop-App mit ⌘Q beenden und neu öffnen, in Safari Brücke aktiv
 
 ## Auf mehreren Macs
 
-**Code abgleichen:** Einmal `bash scripts/github-einrichten.sh` ausführen. Das legt ein privates GitHub-Repo `frankbeckerde/lotse` an. Auf den anderen Macs einmal `git clone https://github.com/frankbeckerde/lotse.git ~/Entwicklung/Lotse`. Danach gleicht `~/Entwicklung/sync.sh` Lotse wie deine anderen Projekte ab.
+**Code holen:** `git clone https://github.com/FrankBeckerDE/lotse.git` auf jedem Mac.
 
 **Erweiterung je Mac:** Safari-Erweiterungen werden pro Mac installiert.
 - Mac mit Xcode: Xcode-Projekt erzeugen und starten, wie oben beschrieben.
@@ -87,18 +89,9 @@ Danach die Desktop-App mit ⌘Q beenden und neu öffnen, in Safari Brücke aktiv
 
 **Einstellungen je Mac:** API-Schlüssel, Modell und Brücken-Token speichert Safari pro Mac. Auf jedem Mac einmal eintragen. Der API-Schlüssel darf überall derselbe sein. Jeder Mac hat sein eigenes Brücken-Token (`node bridge/server.js --token` auf dem jeweiligen Mac), und `npm install` im Ordner `bridge` braucht es auch auf jedem Mac.
 
-## Verteilen über Stellwerk
+## Signierte Version verteilen
 
-```bash
-bash scripts/stellwerk-paket.sh          # aktuelle Version bauen und hochladen
-bash scripts/stellwerk-paket.sh 1.0.1    # neue Version setzen, bauen und hochladen
-```
-
-Das Skript erzeugt einen Release-Build und signiert ihn mit deiner Developer ID. Danach lässt es ihn von Apple beglaubigen, erzeugt `build/Lotse-<Version>.zip` und **lädt die ZIP selbst nach Stellwerk hoch**. Dafür nutzt es denselben Upload-Schlüssel wie der Stellwerk-Agent, also den Schlüsselbund-Eintrag „Stellwerk Upload“. Die Macs mit Lotse aktualisieren sich dann beim nächsten Stellwerk-Durchlauf. Der Stellwerk-Agent prüft vorher Signatur, Beglaubigung und Team-ID.
-
-Voraussetzung ist Stellwerk-Server 0.8.9 oder neuer mit der Schnittstelle `/api/v1/software-uploads`. Einmalig in Stellwerk: Lotse nach dem ersten Upload deiner Mac-Gruppe mit „installieren“ zuweisen. Sonst aktualisiert Stellwerk Lotse nur auf Macs, auf denen es schon installiert ist.
-
-Ab Safari 18.4 laufen Erweiterungen, die mit Developer ID signiert und beglaubigt sind, ohne „Nicht signierte Erweiterungen erlauben“. Auf jedem neuen Mac musst du Lotse einmal öffnen, in Safari aktivieren und API-Schlüssel und Token eintragen. Updates laufen danach von selbst.
+Ab Safari 18.4 laufen Erweiterungen, die mit einer Developer ID signiert und von Apple beglaubigt sind, ohne „Nicht signierte Erweiterungen erlauben“. `scripts/stellwerk-paket.sh` zeigt, wie Build, Signatur und Beglaubigung gehen (der Upload ist auf die eigene Softwareverteilung des Autors zugeschnitten, mit `--ohne-upload` bleibt es beim ZIP in `build/`).
 
 ## Kosten
 
@@ -138,3 +131,11 @@ tests/            Automatische Tests (Node + Playwright)
 ```
 
 Tests ausführen: `node tests/bridge.test.js`, `node tests/background.test.js`, `python3 tests/content.test.py`.
+
+## Mitmachen
+
+Fehlerberichte, Ideen und Pull Requests sind willkommen. Bitte vor einem PR die Tests laufen lassen.
+
+## Lizenz
+
+MIT, siehe [LICENSE](LICENSE). Lotse ist kein Produkt von Anthropic. „Claude“ ist eine Marke von Anthropic.
