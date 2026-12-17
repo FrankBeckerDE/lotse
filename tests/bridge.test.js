@@ -45,6 +45,12 @@ const assert = (c, m) => { if (!c) { console.error('FEHLER:', m); process.exit(1
   assert(!r.isError && r.content[0].text === 'click:{"ref":"ref_3"}', 'click wird durchgereicht');
   r = await client.callTool({ name: 'screenshot', arguments: {} });
   assert(r.content[0].type === 'image' && r.content[0].mimeType === 'image/jpeg' && r.content[1].text === 'Bild 800x600', 'Bild wird in MCP-Format umgewandelt');
+  // zweite Erweiterung (z. B. Lotse doppelt installiert) wird abgewiesen, die erste bleibt verbunden
+  await new Promise(res => { const w2 = new WebSocket('ws://127.0.0.1:18765'); const nC = 'c'.repeat(32);
+    w2.on('message', (d) => { const m = JSON.parse(d); if (m.type === 'challenge') w2.send(JSON.stringify({ type: 'hello', nonce: nC, mac: mac(token, 'lotse-ext|' + m.nonce + '|' + nC), version: 'zweite' })); if (m.type === 'call') assert(false, 'zweite Erweiterung darf keine Aufrufe bekommen'); });
+    w2.on('close', (code) => { assert(code === 4009, 'zweite Erweiterung wird abgewiesen (4009)'); res(); }); });
+  r = await client.callTool({ name: 'click', arguments: { ref: 'ref_5' } });
+  assert(!r.isError && r.content[0].text === 'click:{"ref":"ref_5"}', 'erste Erweiterung bleibt verbunden');
   // zweite Kopie der Brücke (Port belegt) hängt sich an die erste an und reicht durch
   const client2 = new Client({ name: 'test2', version: '1' });
   await client2.connect(new StdioClientTransport({ command: 'node', args: [server], env }));

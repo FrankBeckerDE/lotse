@@ -722,6 +722,14 @@ async function bridgeConnect(force) {
   ws.onclose = (ev) => {
     if (bridge.ws === ws) bridge.ws = null;
     if (ev.code === 4003) { setBridgeStatus('Token falsch', false); return; }
+    if (ev.code === 4009 || ev.code === 4000) {
+      // Eine andere Lotse-Instanz ist schon mit der Brücke verbunden: nur selten neu versuchen,
+      // damit sich die beiden nicht gegenseitig verdrängen.
+      setBridgeStatus('andere Lotse-Instanz ist verbunden', false);
+      clearTimeout(bridge.timer);
+      bridge.timer = setTimeout(() => bridgeConnect(false), 60000);
+      return;
+    }
     setBridgeStatus('nicht verbunden (Claude Code läuft nicht?)', false);
     scheduleReconnect();
   };

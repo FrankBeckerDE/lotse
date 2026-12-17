@@ -18,6 +18,7 @@ const CONF_DIR = process.env.LOTSE_HOME || path.join(os.homedir(), '.lotse');
 const TOKEN_FILE = path.join(CONF_DIR, 'token');
 const CONNECT_WAIT_MS = Number(process.env.LOTSE_CONNECT_WAIT_MS || 20000);
 const CALL_TIMEOUT_MS = 120000;
+const EXT_ALIVE_MS = Number(process.env.LOTSE_EXT_ALIVE_MS || 30000);
 const log = (...a) => console.error('[lotse-bridge]', ...a);
 
 function loadToken() {
@@ -93,9 +94,20 @@ wss.on('connection', (ws) => {
         log('zweite Brücke angehängt');
       } else if (m.type === 'hello' && nonceC && typeof m.mac === 'string'
           && safeEqual(m.mac, hmac('lotse-ext|' + nonceS + '|' + nonceC))) {
-        authed = true;
         clearTimeout(authTimer);
+        // Nur eine Safari-Erweiterung gleichzeitig. Ist schon eine verbunden und antwortet noch (Pong in den
+        // letzten 30 s), wird die neue abgewiesen. Früher wurde die alte ersetzt – liefen zwei Lotse-Instanzen
+        // (z. B. doppelt installiert), haben sie sich alle paar Sekunden gegenseitig verdrängt, und Aufrufe
+        // landeten abwechselnd in verschiedenen Instanzen oder gingen verloren.
+        if (ext && ext !== ws && ext.readyState === WebSocket.OPEN && Date.now() - (ext.lotseLastPong || 0) < EXT_ALIVE_MS) {
+          log('zweite Safari-Erweiterung abgewiesen (Version ' + (m.version || '?') + ') – es ist schon eine verbunden');
+          ws.close(4009, 'busy');
+          return;
+        }
+        authed = true;
         if (ext && ext !== ws) { try { ext.close(4000, 'replaced'); } catch (_) { /* */ } }
+        ws.lotseLastPong = Date.now();
+        ws.on('pong', () => { ws.lotseLastPong = Date.now(); });
         ext = ws;
         ws.send(JSON.stringify({ type: 'welcome', mac: hmac('lotse-srv|' + nonceC + '|' + nonceS) }));
         log('Safari-Erweiterung verbunden (Version ' + (m.version || '?') + ')');
@@ -128,7 +140,7 @@ wss.on('connection', (ws) => {
     }
   });
 });
-setInterval(() => { if (ext) { try { ext.ping(); } catch (_) { /* */ } } }, 20000).unref();
+setInterval(() => { if (ext) { try { ext.ping(); } catch (_) { /* */ } } }, Number(process.env.LOTSE_PING_MS || 10000)).unref();
 
 async function waitForExtension(ms) {
   const end = Date.now() + ms;
